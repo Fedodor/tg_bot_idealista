@@ -1,8 +1,10 @@
 # Relocation Rental Radar
 
+[![Rental Radar CI](https://github.com/Fedodor/tg_bot_idealista/actions/workflows/ci.yml/badge.svg)](https://github.com/Fedodor/tg_bot_idealista/actions/workflows/ci.yml)
+
 A bilingual Telegram bot that helps people moving to Barcelona compare rental listings. It matches homes to a budget, explains the score and highlights possible risks in English or Russian.
 
-**Beta** · Python 3.12 · aiogram · PostgreSQL 16 · SQLAlchemy · Alembic · Ollama
+**Beta** · Python 3.12 · FastAPI · aiogram · PostgreSQL 16 · SQLAlchemy · Alembic · Ollama
 
 ## Try the ranking offline
 
@@ -25,6 +27,32 @@ With a €1,000 monthly budget and two preferred districts, the sample run gives
 | Room near Sagrada Família | €550 | 70/100 | Larger budget margin, furnished, short description |
 
 The score reflects preferences. A separate local model can flag suspicious terms when running the full bot. Its advice requires human review.
+
+## Explore the FastAPI endpoints
+
+The ranking API works without a bot token or a database. Start it locally and open [interactive documentation](http://127.0.0.1:8123/docs).
+
+```bash
+python -m uvicorn app.api:app --host 127.0.0.1 --port 8123
+```
+
+Try a lower budget, then submit your own candidates.
+
+```bash
+curl 'http://127.0.0.1:8123/v1/demo?budget=700'
+
+curl http://127.0.0.1:8123/v1/rank \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "preferences": {"max_price": 900, "preferred_areas": ["Gràcia"]},
+    "listings": [
+      {"title": "Sunny studio", "price": 850, "district": "Gràcia"},
+      {"title": "Larger apartment", "price": 1200}
+    ]
+  }'
+```
+
+The second request returns only the studio, with a score of 50. It gains points for location and budget and loses points for an empty description. A batch accepts 1–100 candidates. The API processes these in memory and has no access to Telegram accounts. Run `python -m pytest tests/test_api.py` to verify this path separately.
 
 ## How a listing becomes an alert
 

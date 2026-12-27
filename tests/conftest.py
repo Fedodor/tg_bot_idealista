@@ -2,11 +2,11 @@
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.session import engine
 
 
 @pytest.fixture
 async def sessions(monkeypatch):
+    from app.db.session import engine
     from app.workers import ingest_worker
     from app.services import notifications
 

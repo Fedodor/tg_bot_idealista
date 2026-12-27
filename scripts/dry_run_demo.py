@@ -1,30 +1,13 @@
-"""Offline demo using the same import, matching and scoring as the bot."""
+"""Run the offline example without credentials or network access."""
 import asyncio
-from pathlib import Path
 
-from app.db.models import Listing, RentalType, UserSearch
-from app.services.deduplication import generate_dedup_hash
-from app.services.matching import check_hard_filters
-from app.services.scoring import calculate_score, get_score_band
-from app.sources.manual_import import ManualImportSource
+from app.services.ranking import sample_matches
 
 
 async def run_demo():
-    source = ManualImportSource(str(Path(__file__).resolve().parents[1] / "import_samples.json"))
-    search = UserSearch(city="Barcelona", max_price=1000, rental_type=RentalType.BOTH,
-                        preferred_areas=["Gràcia", "Eixample"])
-    seen = set()
-    for item in await source.fetch_listings():
-        key = generate_dedup_hash(item)
-        if key in seen:
-            continue
-        seen.add(key)
-        listing = Listing(**item.model_dump(exclude={"raw_data", "extracted_at", "rental_type"}),
-                          rental_type=RentalType(item.rental_type.upper()))
-        if check_hard_filters(listing, search):
-            score, reasons = calculate_score(listing, search)
-            print(f"{listing.title} | EUR {listing.price:.0f} | {score}/100 ({get_score_band(score)})")
-            print(", ".join(reasons))
+    for result in await sample_matches():
+        print(f"{result.title} | EUR {result.price:.0f} | {result.score}/100 ({result.band})")
+        print(", ".join(result.reasons))
 
 
 if __name__ == "__main__":
