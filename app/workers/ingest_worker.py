@@ -6,11 +6,11 @@ Orchestrates fetching from sources and saving to the DB with deduplication.
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from app.db.models import Listing, ListingStatus, UserSearch
+from app.db.models import Listing, ListingStatus, UserSearch, RentalType
 from app.db.session import AsyncSessionFactory
 from app.sources.base import BaseSource
 from app.sources.rapidapi_idealista import RapidAPISource
@@ -76,7 +76,7 @@ class IngestWorker:
                     if existing_listing:
                         # Update existing semantic record
                         existing_listing.price = nl.price
-                        existing_listing.last_seen_at = datetime.utcnow()
+                        existing_listing.last_seen_at = datetime.now(timezone.utc)
                         existing_listing.status = ListingStatus.ACTIVE
                         source_new_count += 1
                         continue
@@ -90,7 +90,10 @@ class IngestWorker:
                         description=nl.description,
                         price=nl.price,
                         currency=nl.currency,
-                        rental_type=nl.rental_type,
+                        rental_type=RentalType(nl.rental_type.upper()),
+                        is_furnished=nl.is_furnished,
+                        has_elevator=nl.has_elevator if nl.has_elevator is not None else nl.has_lift,
+                        neighborhood=nl.neighborhood,
                         city=nl.city,
                         district=nl.district,
                         area_m2=nl.area_m2,
@@ -101,13 +104,14 @@ class IngestWorker:
                         images=nl.images,
                         dedup_hash=dedup_hash,
                         status=ListingStatus.ACTIVE,
-                        last_seen_at=datetime.utcnow()
+                        last_seen_at=datetime.now(timezone.utc)
                     )
                     
                     stmt = stmt.on_conflict_do_update(
                         index_elements=['external_id', 'source'],
                         set_={
                             "price": stmt.excluded.price,
+                            "dedup_hash": stmt.excluded.dedup_hash,
                             "last_seen_at": stmt.excluded.last_seen_at,
                             "status": ListingStatus.ACTIVE
                         }
@@ -126,7 +130,7 @@ class IngestWorker:
                 await session.execute(
                     update(UserSearch)
                     .where(UserSearch.last_full_scan_at == None)
-                    .values(last_full_scan_at=datetime.utcnow())
+                    .values(last_full_scan_at=datetime.now(timezone.utc))
                 )
                 await session.commit()
 

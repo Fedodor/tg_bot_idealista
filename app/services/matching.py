@@ -16,7 +16,7 @@ def check_hard_filters(listing: Listing, search: UserSearch) -> bool:
     - Status is not 'removed'
     """
     # 1. Status check (use enum comparison)
-    if listing.status == ListingStatus.REMOVED:
+    if listing.status == ListingStatus.REMOVED or listing.price is None:
         return False
 
     # 2. City match (Case insensitive)
@@ -25,10 +25,10 @@ def check_hard_filters(listing: Listing, search: UserSearch) -> bool:
 
     # 3. Rental type match (DB stores UPPERCASE enum values)
     if search.rental_type == RentalType.APARTMENT:
-        if listing.rental_type != RentalType.APARTMENT:
+        if (listing.rental_type or "").upper() != RentalType.APARTMENT:
             return False
     elif search.rental_type == RentalType.ROOM:
-        if listing.rental_type != RentalType.ROOM:
+        if (listing.rental_type or "").upper() != RentalType.ROOM:
             return False
     # If search.rental_type is BOTH, allow any listing rental_type
 

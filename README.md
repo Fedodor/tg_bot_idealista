@@ -1,167 +1,67 @@
 # Relocation Rental Radar
 
-> A bilingual AI rental radar for people relocating to Spain.
-> Monitors rental listings, filters noise, detects red flags, and sends Telegram alerts in English and Russian.
+A bilingual Telegram bot that helps people moving to Barcelona compare rental listings. It matches homes to a budget, explains the score and highlights possible risks in English or Russian.
 
----
+**Beta** · Python 3.12 · aiogram · PostgreSQL 16 · SQLAlchemy · Alembic · Ollama
 
-## 🚦 Project Status
+## Try the ranking offline
 
-**Current Milestone:** Milestone 2 — Automated Beta (In Progress)
-
-| Module | Status | Description |
-| :--- | :--- | :--- |
-| **Foundation** | ✅ Done | Database, Migrations, Env Config, Logging |
-| **Telegram Bot** | ✅ Done | /start, Onboarding, Search Filters, Feedback |
-| **Data Sources** | 🔄 In Progress | Manual Import (✅), RapidAPI (🔄), User Submission (⬜) |
-| **Matching Engine** | ✅ Done | Hard Filters, Deterministic Scoring, Deduplication |
-| **AI Analysis** | ✅ Done | Ollama Integration, Summary, Red Flag Detection |
-| **Notifications** | ✅ Done | Bilingual Telegram Alerts, Feedback Buttons |
-| **Deployment** | ✅ Done | Docker Compose setup, Main entry point |
-
----
-
-## What it does
-
-- Connects to rental listing sources (manual import, user-submitted URLs, and approved APIs)
-- Normalizes listings into a single database schema
-- Matches listings against user-defined filters (city, price, rooms, areas, furnished, etc.)
-- Runs AI analysis (Ollama) for promising listings — summary, red flags, contract warnings
-- Sends instant Telegram alerts with feedback buttons
-- Supports `/delete_me` for full privacy compliance
-
----
-
-## Tech stack
-
-| Layer | Technology |
-|---|---|
-| Bot | aiogram 3.x |
-| Database | PostgreSQL 16 + SQLAlchemy (async) + Alembic |
-| Config | Pydantic Settings v2 |
-| Logging | structlog |
-| AI | Ollama (local LLM) |
-| Workers | APScheduler (async) |
-| Infrastructure | Docker Compose |
-
----
-
-## Quick start
-
-### 1. Clone and configure
+Use the bundled sample listings to run the real importer, duplicate detection, filters and scoring. This path needs no API keys, database, Telegram account or language model.
 
 ```bash
-git clone <repo-url> rental-radar
-cd rental-radar
-cp .env.example .env
-# Edit .env — add your TELEGRAM_BOT_TOKEN and other settings
-```
-
-### 2. Start infrastructure
-
-```bash
-docker compose up -d
-```
-
-This starts PostgreSQL (port 5432) and Redis (port 6379).
-
-### 3. Set up Python environment
-
-```bash
+git clone https://github.com/Fedodor/tg_bot_idealista.git
+cd tg_bot_idealista
 python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# Linux/macOS:
-source .venv/bin/activate
-
-pip install -r requirements.txt
+source .venv/bin/activate  # Windows PowerShell users can run .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m scripts.dry_run_demo
 ```
 
-### 4. Run database migrations
+With a €1,000 monthly budget and two preferred districts, the sample run gives these results.
 
-```bash
-alembic upgrade head
+| Listing | Price | Match | Why |
+| --- | ---: | ---: | --- |
+| Studio in Gràcia | €950 | 60/100 | Within budget, furnished, short description |
+| Room near Sagrada Família | €550 | 70/100 | Larger budget margin, furnished, short description |
+
+The score reflects preferences. A separate local model can flag suspicious terms when running the full bot. Its advice requires human review.
+
+## How a listing becomes an alert
+
+```mermaid
+flowchart LR
+    A[Approved source adapters] --> B[Normalize and deduplicate]
+    B --> C[(PostgreSQL)]
+    C --> D[Filter and score]
+    D --> E[Local analysis]
+    E --> F[Reserve notification]
+    F --> G[Telegram]
 ```
 
-### 5. Run tests
+- **Import** — manual CSV and JSON files need an external ID, URL, title and price. Live adapters require a suitable RapidAPI subscription. Source availability varies. User-submitted URLs are planned.
+- **Matching** — the worker checks location, rental type and price before scoring. A unique user/listing pair prevents duplicate matches across searches.
+- **Delivery** — each sender locks the match and commits a pending notification before contacting Telegram. An explicit rate limit permits a later retry. An ambiguous timeout leaves the claim pending, so a worker cannot silently send another copy. This trades automatic recovery for duplicate prevention. Review unresolved pending claims manually before retrying.
+- **Privacy** — the analysis service removes phone numbers and emails from listing text before local processing. Users can request deletion with `/delete_me`.
+
+## Local setup and verification
+
+Use a fresh development database. The example configuration points to the Compose PostgreSQL service on host port 5433.
 
 ```bash
-pytest
+cp .env.example .env
+docker compose up -d --wait db
+python -m alembic upgrade head
+python -m pytest -q
 ```
 
-### 6. Start the bot
+Tests use synthetic data and fake Telegram responses. Integration tests wrap worker commits in a transaction and roll it back.
+
+For a live session, set `TELEGRAM_BOT_TOKEN` and `RAPID_API` in the untracked `.env`. Check that the selected Ollama model matches `OLLAMA_MODEL` (the example uses llama3).
 
 ```bash
+docker compose up -d ollama redis
+docker compose exec ollama ollama pull llama3
 python -m app.main
 ```
 
----
-
-## Project structure
-
-```
-app/
-  main.py           — entry point
-  config.py         — Pydantic Settings + .env
-  logging.py        — structlog setup
-
-  db/
-    session.py      — async engine and session factory
-    models.py       — all ORM models
-    migrations/     — Alembic migrations
-
-  bot/
-    telegram_app.py       — bot application factory
-    handlers_start.py     — /start, onboarding
-    handlers_filters.py   — filter editing
-    handlers_feedback.py  — feedback callbacks
-    keyboards.py          — inline keyboards
-
-  sources/
-    base.py               — BaseSource interface
-    normalized_listing.py — NormalizedListing model
-    manual_import.py      — CSV/JSON import
-    user_submitted.py     — user-submitted URLs
-
-  services/
-    matching.py           — filters + scoring
-    scoring.py            — deterministic rules
-    ai_analysis.py        — Ollama adapter
-    notifications.py      — alert formatting/sending
-    deduplication.py      — dedup hash logic
-    translation.py        — EN/RU strings
-
-  workers/
-    ingest_worker.py      — source polling loop
-    analyze_worker.py     — AI analysis queue
-    notify_worker.py      — notification delivery
-
-  admin/
-    simple_cli.py         — admin CLI
-
-tests/             — mirrors app/ structure
-docker-compose.yml
-requirements.txt
-alembic.ini
-```
-
----
-
-## Initial city
-
-**Barcelona only** for MVP. Multi-city support comes after validation.
-
----
-
-## Languages
-
-English and Russian.
-
----
-
-## Privacy
-
-- `/delete_me` removes all user data
-- No logging of user message content
-- AI analysis is informational only, not legal advice
-- Contact data stripped before sending to LLM
+[Matching rules](app/services/matching.py) · [Scoring](app/services/scoring.py) · [Worker orchestration](app/workers/orchestrator.py) · [Tests](tests)

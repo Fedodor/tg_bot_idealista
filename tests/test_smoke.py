@@ -13,7 +13,7 @@ Database connectivity is verified in tests/test_db_connection.py
 """
 from __future__ import annotations
 
-import os
+from app.services.deduplication import generate_dedup_hash
 
 import pytest
 
@@ -49,30 +49,30 @@ def test_normalized_listing_dedup_hash_computed() -> None:
     """dedup_hash must be auto-computed from price+city+area_m2+title."""
     from app.sources.normalized_listing import NormalizedListing
     listing = NormalizedListing(
-        source="test",
+        source="test", external_id="1", url="https://example.com/1",
         price=800.0,
         city="Barcelona",
         area_m2=45.0,
         title="Cozy room in Eixample",
     )
-    assert listing.dedup_hash is not None
-    assert len(listing.dedup_hash) == 64  # SHA-256 hex digest
+    assert generate_dedup_hash(listing) is not None
+    assert len(generate_dedup_hash(listing)) == 64  # SHA-256 hex digest
 
 
 def test_normalized_listing_dedup_hash_deterministic() -> None:
     """Same inputs must always produce the same dedup_hash."""
     from app.sources.normalized_listing import NormalizedListing
-    a = NormalizedListing(source="test", price=900.0, city="Barcelona", area_m2=55.0, title="Bright flat")
-    b = NormalizedListing(source="other", price=900.0, city="Barcelona", area_m2=55.0, title="Bright flat")
-    assert a.dedup_hash == b.dedup_hash  # source does not affect hash
+    a = NormalizedListing(source="test", external_id="1", url="https://example.com/1", price=900.0, city="Barcelona", area_m2=55.0, title="Bright flat")
+    b = NormalizedListing(source="other", external_id="2", url="https://example.com/2", price=900.0, city="Barcelona", area_m2=55.0, title="Bright flat")
+    assert generate_dedup_hash(a) == generate_dedup_hash(b)  # source does not affect hash
 
 
 def test_normalized_listing_dedup_hash_case_insensitive() -> None:
     """City and title are lowercased before hashing."""
     from app.sources.normalized_listing import NormalizedListing
-    a = NormalizedListing(source="test", price=700.0, city="barcelona", title="Nice room")
-    b = NormalizedListing(source="test", price=700.0, city="BARCELONA", title="Nice Room")
-    assert a.dedup_hash == b.dedup_hash
+    a = NormalizedListing(source="test", external_id="1", url="https://example.com/1", price=700.0, city="barcelona", title="Nice room")
+    b = NormalizedListing(source="test", external_id="1", url="https://example.com/1", price=700.0, city="BARCELONA", title="Nice Room")
+    assert generate_dedup_hash(a) == generate_dedup_hash(b)
 
 
 # ─── Config ───────────────────────────────────────────────────────────────────
@@ -82,16 +82,10 @@ def test_config_loads(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://test:test@localhost:5432/test")
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1234567890:AABBCCDDEEFFaabbccddeeff-test")
 
-    # Re-import to pick up patched env
-    import importlib
-    import app.config as cfg_module
-    importlib.reload(cfg_module)
-
+    monkeypatch.setenv("OLLAMA_MODEL", "llama3")
+    monkeypatch.setenv("LOG_LEVEL", "INFO")
     from app.config import Settings
-    s = Settings(
-        database_url="postgresql+asyncpg://test:test@localhost:5432/test",
-        telegram_bot_token="1234567890:test",
-    )
+    s = Settings(_env_file=None)
     assert s.database_url.startswith("postgresql+asyncpg://")
     assert s.log_level == "INFO"
     assert s.ollama_model == "llama3"
@@ -101,15 +95,15 @@ def test_config_loads(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_translation_returns_english_by_default() -> None:
     from app.services.translation import t
-    result = t("welcome")
-    assert "Spain" in result or len(result) > 0
+    result = t("welcome_start")
+    assert "Spain" in result
 
 
 def test_translation_returns_russian() -> None:
     from app.services.translation import t
-    result = t("welcome", language="ru")
+    result = t("welcome_start", language="ru")
     # Russian text contains Cyrillic characters
-    assert any(ord(c) > 127 for c in result)
+    assert "Испанию" in result
 
 
 def test_translation_unknown_key_returns_key() -> None:

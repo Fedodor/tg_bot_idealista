@@ -4,9 +4,9 @@ All source adapters must return data in this format.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 class NormalizedListing(BaseModel):
     """
@@ -30,14 +30,15 @@ class NormalizedListing(BaseModel):
     area_m2: float | None = None
     rooms: int | None = None
     bathrooms: int | None = None
-    floor: str | None = None
+    is_furnished: bool | None = None
+    has_elevator: bool | None = None
+    floor: int | None = None
     has_lift: bool | None = None
     
     images: list[str] = Field(default_factory=list)
     
     # Metadata for ingestion logic
     raw_data: dict[str, Any] = Field(default_factory=dict, description="Original source data")
-    extracted_at: datetime = Field(default_factory=datetime.utcnow)
+    extracted_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-    class Config:
-        frozen = True # Make it immutable to ensure data integrity through the pipe
+    model_config = ConfigDict(frozen=True)

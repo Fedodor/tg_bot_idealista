@@ -10,7 +10,7 @@ from aiogram import Bot
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.db.models import Match, Notification, User, Listing, ListingAnalysis
+from app.db.models import Match, Notification, Listing, ListingAnalysis, NotificationStatus
 from app.db.session import AsyncSessionFactory
 from app.services.notifications import send_listing_alert
 from app.config import settings
@@ -32,7 +32,9 @@ class NotifyWorker:
         async with AsyncSessionFactory() as session:
             # Task: Only notify for matches that have already been through AI enrichment
             # We join with ListingAnalysis to ensure it exists
-            subquery_sent = select(Notification.match_id)
+            subquery_sent = select(Notification.match_id).where(
+                Notification.status != NotificationStatus.FAILED
+            )
             stmt = (
                 select(Match)
                 .join(Listing, Match.listing_id == Listing.id)
