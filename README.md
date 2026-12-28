@@ -1,6 +1,11 @@
 # Relocation Rental Radar
 
 [![Rental Radar CI](https://github.com/Fedodor/tg_bot_idealista/actions/workflows/ci.yml/badge.svg)](https://github.com/Fedodor/tg_bot_idealista/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-007E71?style=flat-square&logo=fastapi&logoColor=white)
+![aiogram](https://img.shields.io/badge/aiogram-16719E?style=flat-square&logo=telegram&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-1767B8?style=flat-square&logo=docker&logoColor=white)
 
 A bilingual Telegram bot that helps people moving to Barcelona compare rental listings. It matches homes to a budget, explains the score and highlights possible risks in English or Russian.
 
